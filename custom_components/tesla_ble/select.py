@@ -70,6 +70,8 @@ async def async_setup_entry(
 class TeslaSeatClimateSelect(TeslaBLEEntity, SelectEntity):
     """One seat control: heat levels, or cool levels on ventilated seats."""
 
+    _control = True
+
     def __init__(
         self,
         manager: TeslaBLEManager,
@@ -144,6 +146,7 @@ class TeslaSeatClimateSelect(TeslaBLEEntity, SelectEntity):
 
 
 class TeslaCabinProtectionSelect(TeslaBLEEntity, SelectEntity):
+    _control = True
     _attr_translation_key = "cabin_overheat_protection"
     _attr_icon = "mdi:car-defrost-front"
 
@@ -187,6 +190,7 @@ class TeslaCabinProtectionSelect(TeslaBLEEntity, SelectEntity):
 
 
 class TeslaCabinProtectionTemperatureSelect(TeslaBLEEntity, SelectEntity):
+    _control = True
     _attr_translation_key = "cop_activation_temperature"
     _attr_icon = "mdi:thermometer"
     _attr_options = ["Low", "Medium", "High"]

@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .manager import INFOTAINMENT_STATES, TeslaBLEManager
+from .manager import INFOTAINMENT_STATES, RECENT_MAX_AGE, TeslaBLEManager
 
 
 def async_add_supported_entities(
@@ -56,9 +56,25 @@ class TeslaBLEEntity(Entity):
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.manager.async_add_listener(self.async_write_ha_state))
 
+    # How long a reading stays visible once the car stops answering:
+    #   "persistent": the last reading, until replaced (odometer, battery, ...)
+    #   "recent": up to RECENT_MAX_AGE after the reading (power, temperatures, ...)
+    #   "live": only while the vehicle status is fresh (the car answers now)
+    _freshness = "persistent"
+    # Controls are usable while the car is in Bluetooth range; a command then
+    # connects or fails with an error instead of being dropped silently by HA.
+    _control = False
+
     @property
     def available(self) -> bool:
-        return self.manager.state_available(self._state_key) if self._state_key else not self.manager._stopped
+        manager = self.manager
+        if not self._state_key:
+            return not manager._stopped
+        if self._control:
+            return manager.control_available(self._state_key)
+        if self._freshness == "live":
+            return manager.state_available(self._state_key)
+        return manager.reading_available(self._state_key, RECENT_MAX_AGE if self._freshness == "recent" else None)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

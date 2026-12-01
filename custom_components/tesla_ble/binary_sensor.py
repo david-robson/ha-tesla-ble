@@ -110,15 +110,19 @@ class TeslaBinarySensorDescription(BinarySensorEntityDescription):
     value_fn: Callable[[TeslaBLEManager], Any]
     attrs_fn: Callable[[TeslaBLEManager], dict[str, Any] | None] | None = None
     state: str | None = "vehicle_status"
+    # "persistent", "recent" or "live": see TeslaBLEEntity._freshness
+    freshness: str = "persistent"
 
 
 BINARY_SENSOR_DESCRIPTIONS: tuple[TeslaBinarySensorDescription, ...] = (
     TeslaBinarySensorDescription(
         key="asleep",
+        freshness="live",
         value_fn=lambda m: m.vehicle_status.get("asleep"),
     ),
     TeslaBinarySensorDescription(
         key="charging",
+        freshness="recent",
         state="charge_state",
         value_fn=_is_charging,
         device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
@@ -131,11 +135,13 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[TeslaBinarySensorDescription, ...] = (
     ),
     TeslaBinarySensorDescription(
         key="user_present",
+        freshness="recent",
         value_fn=lambda m: m.vehicle_status.get("user_present"),
         device_class=BinarySensorDeviceClass.PRESENCE,
     ),
     TeslaBinarySensorDescription(
         key="parking_brake",
+        freshness="recent",
         state="drive_state",
         value_fn=lambda m: (
             None
@@ -240,6 +246,7 @@ class TeslaBinarySensor(TeslaBLEEntity, BinarySensorEntity):
         super().__init__(manager, f"binary_{description.key}", description.state)
         self.entity_description = description
         self._attr_translation_key = description.key
+        self._freshness = description.freshness
 
     @property
     def is_on(self) -> bool | None:

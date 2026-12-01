@@ -29,6 +29,8 @@ async def async_setup_entry(
 
 
 class TeslaFirmwareUpdate(TeslaBLEEntity, UpdateEntity):
+    # Offers an install action, so it needs a current observation.
+    _freshness = "live"
     _attr_translation_key = "software_update"
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_title = "Tesla vehicle firmware"

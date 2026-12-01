@@ -38,6 +38,7 @@ async def async_setup_entry(
 
 
 class TeslaChargingSwitch(TeslaBLEEntity, SwitchEntity):
+    _control = True
     _attr_translation_key = "charging"
 
     def __init__(self, manager: TeslaBLEManager) -> None:
@@ -58,6 +59,7 @@ class TeslaChargingSwitch(TeslaBLEEntity, SwitchEntity):
 
 
 class TeslaSteeringWheelHeatSwitch(TeslaBLEEntity, SwitchEntity):
+    _control = True
     _attr_translation_key = "steering_wheel_heat"
 
     def __init__(self, manager: TeslaBLEManager) -> None:
@@ -75,6 +77,7 @@ class TeslaSteeringWheelHeatSwitch(TeslaBLEEntity, SwitchEntity):
 
 
 class TeslaSentryModeSwitch(TeslaBLEEntity, SwitchEntity):
+    _control = True
     _attr_translation_key = "sentry_mode"
 
     def __init__(self, manager: TeslaBLEManager) -> None:

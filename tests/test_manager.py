@@ -611,13 +611,13 @@ async def test_monotonic_wrap_and_stale_telemetry(hass, sim, monkeypatch, hass_s
     monkeypatch.setattr(bluetooth, "async_ble_device_from_address", lambda *a, **kw: None)
     clock.monotonic = lambda: (2**32 + 123_000) / 1000 + 200
     await manager._async_tick(None)
-    # The vehicle status is stale, so the car is out of range: everything
-    # expires instead of showing day-old values.
+    # The vehicle status is stale, so the car is out of range: controls go
+    # unavailable, readings keep their last value.
     assert state_of(hass, "lock", f"{VIN}_lock_doors") == "unavailable"
-    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "unavailable"
+    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "55"
     clock.monotonic = lambda: (2**32 + 123_000) / 1000 + 1400
     await manager._async_tick(None)
-    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "unavailable"
+    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "55"
     assert state_of(hass, "binary_sensor", f"{VIN}_binary_connection") == "off"
     pair_id = er.async_get(hass).async_get_entity_id("button", DOMAIN, f"{VIN}_button_pair")
     assert er.async_get(hass).async_get(pair_id).disabled_by == er.RegistryEntryDisabler.INTEGRATION
@@ -627,7 +627,7 @@ async def test_monotonic_wrap_and_stale_telemetry(hass, sim, monkeypatch, hass_s
 @pytest.mark.parametrize("status_fresh", [False, True])
 @pytest.mark.parametrize("polling", [False, True])
 async def test_sleep_and_reachability_availability(hass, sim, monkeypatch, hass_storage, asleep, status_fresh, polling):
-    """Every live data group follows the matrix; local meters and diagnostics do not."""
+    """Readings persist, controls follow reachability, firmware and asleep follow the live status."""
     entry, _client = await setup_entry(hass, sim, monkeypatch, hass_storage)
     manager = entry.runtime_data
     await settle_until(hass, lambda: bool(manager.charge_state))
@@ -651,16 +651,21 @@ async def test_sleep_and_reachability_availability(hass, sim, monkeypatch, hass_
     manager.rssi = None
     manager._notify()
 
-    kept = status_fresh
-    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == ("55" if kept else "unavailable")
+    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "55"
     assert state_of(hass, "binary_sensor", f"{VIN}_binary_asleep") == (
         ("on" if asleep else "off") if status_fresh else "unavailable"
     )
     assert state_of(hass, "button", f"{VIN}_button_wake") == ("unknown" if status_fresh else "unavailable")
     for state, (domain, unique_id) in groups.items():
-        # Infotainment stays visible while status is live; firmware also needs a
-        # current observation, so it only falls back to cache while asleep.
-        kept_here = kept if state != "software_update_state" else asleep and kept
+        # Readings keep their last value; controls need the car in range (no
+        # advert here, so only a fresh status); firmware needs a current
+        # observation, so it only falls back to cache while asleep.
+        if state == "software_update_state":
+            kept_here = asleep and status_fresh
+        elif domain == "switch":
+            kept_here = status_fresh
+        else:
+            kept_here = True
         assert (state_of(hass, domain, unique_id) == "unavailable") is not kept_here, state
 
     # Local meters, the Bluetooth link, and presence are not car telemetry.
@@ -725,7 +730,8 @@ async def test_cached_telemetry_survives_reload_without_restoring_reachability(h
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     manager = entry.runtime_data
-    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "unavailable"
+    # The cached reading is shown right after the restart, before any contact.
+    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "55"
 
     await manager.async_set_polling(True)
     await settle_until(
@@ -793,7 +799,8 @@ async def test_telemetry_collects_while_sensor_disabled(hass, sim, monkeypatch, 
     registry.async_update_entity(battery_id, disabled_by=None)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "unavailable"
+    # Collected while disabled, so the last reading shows as soon as it is enabled.
+    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "51"
     await entry.runtime_data.async_set_polling(True)
     await settle_until(hass, lambda: state_of(hass, "binary_sensor", f"{VIN}_binary_asleep") == "on")
     assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "51"
@@ -1549,7 +1556,9 @@ async def test_optional_controls_detect_capabilities_and_follow_reported_state(h
     await hass.async_block_till_done(wait_background_tasks=True)
     assert remembered <= entry.runtime_data.capabilities
     assert registry.async_get_entity_id("select", DOMAIN, f"{VIN}_select_seat_climate_left") == heat_id
-    assert hass.states.get(heat_id).state == "unavailable"
+    # The car still advertises, so the control stays usable; its value is unknown
+    # because the last climate reading has no seat data.
+    assert hass.states.get(heat_id).state == "unknown"
 
 
 def test_software_update_release_url():
@@ -1895,3 +1904,39 @@ async def test_diagnostics_redact_identifiers(hass, sim, monkeypatch, hass_stora
     assert diagnostics["entry"]["data"]["vin"] == "**REDACTED**"
     assert diagnostics["entry"]["data"]["address"] == "**REDACTED**"
     assert diagnostics["connection"]["address"] == "**REDACTED**"
+
+
+async def test_readings_outlive_the_link_by_freshness_tier(hass, sim, monkeypatch, hass_storage):
+    """Slow readings keep their last value, fast ones expire, controls follow Bluetooth range."""
+    entry, _client = await setup_entry(hass, sim, monkeypatch, hass_storage)
+    manager = entry.runtime_data
+    await settle_until(hass, lambda: bool(manager.charge_state) and bool(manager.climate_state))
+
+    # The car stops answering: the status is stale and no advert is heard.
+    old = dt_util.utcnow() - timedelta(minutes=16)
+    recent = dt_util.utcnow() - timedelta(minutes=5)
+    manager.state_observed_at["charge_state"] = old
+    manager.state_observed_at["climate_state"] = recent
+    manager.state_observed_at["drive_state"] = old
+    manager._state_received_at.pop("vehicle_status", None)
+    manager.rssi = None
+    manager._notify()
+
+    assert state_of(hass, "sensor", f"{VIN}_sensor_battery_level") == "55"  # persistent
+    assert state_of(hass, "sensor", f"{VIN}_sensor_odometer") != "unavailable"  # persistent
+    assert state_of(hass, "sensor", f"{VIN}_sensor_charger_power") == "unavailable"  # recent, 16 min old
+    assert state_of(hass, "sensor", f"{VIN}_sensor_outside_temp") != "unavailable"  # recent, 5 min old
+    assert state_of(hass, "binary_sensor", f"{VIN}_binary_asleep") == "unavailable"  # live
+    assert state_of(hass, "number", f"{VIN}_number_charge_limit") == "unavailable"  # out of range
+
+    # Last update: the newest reading, with each group's time as attributes.
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{VIN}_sensor_last_update")
+    state = hass.states.get(entity_id)
+    assert dt_util.parse_datetime(state.state) == max(manager.state_observed_at.values()).replace(microsecond=0)
+    assert state.attributes["charge"] == old.isoformat()
+    assert state.attributes["climate"] == recent.isoformat()
+
+    # Heard again over Bluetooth: controls come back before the next status poll.
+    manager.rssi = -70
+    manager._notify()
+    assert state_of(hass, "number", f"{VIN}_number_charge_limit") != "unavailable"

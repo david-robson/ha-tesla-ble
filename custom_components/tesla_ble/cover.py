@@ -40,6 +40,7 @@ async def async_setup_entry(
 
 
 class TeslaTrunkCover(TeslaBLEEntity, CoverEntity):
+    _control = True
     _attr_translation_key = "trunk"
     _attr_device_class = CoverDeviceClass.DOOR
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
@@ -60,6 +61,7 @@ class TeslaTrunkCover(TeslaBLEEntity, CoverEntity):
 
 
 class TeslaFrunkCover(TeslaBLEEntity, CoverEntity):
+    _control = True
     _attr_translation_key = "frunk"
     _attr_device_class = CoverDeviceClass.DOOR
     _attr_supported_features = CoverEntityFeature.OPEN
@@ -77,6 +79,7 @@ class TeslaFrunkCover(TeslaBLEEntity, CoverEntity):
 
 
 class TeslaChargePortCover(TeslaBLEEntity, CoverEntity):
+    _control = True
     _attr_translation_key = "charge_port"
     _attr_device_class = CoverDeviceClass.DOOR
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
@@ -99,6 +102,7 @@ class TeslaChargePortCover(TeslaBLEEntity, CoverEntity):
 
 
 class TeslaWindowsCover(TeslaBLEEntity, CoverEntity):
+    _control = True
     _attr_translation_key = "windows"
     _attr_device_class = CoverDeviceClass.WINDOW
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
@@ -134,6 +138,7 @@ class TeslaWindowsCover(TeslaBLEEntity, CoverEntity):
 
 
 class TeslaSunroofCover(TeslaBLEEntity, CoverEntity):
+    _control = True
     _attr_translation_key = "sunroof"
     _attr_icon = "mdi:car-select"
     _attr_device_class = CoverDeviceClass.WINDOW

@@ -39,6 +39,7 @@ async def async_setup_entry(
 
 
 class TeslaChargingLimitNumber(TeslaBLEEntity, NumberEntity):
+    _control = True
     _attr_translation_key = "charge_limit"
     _attr_native_step = 1
     _attr_native_unit_of_measurement = PERCENTAGE
@@ -66,6 +67,7 @@ class TeslaChargingLimitNumber(TeslaBLEEntity, NumberEntity):
 
 
 class TeslaChargingAmpsNumber(TeslaBLEEntity, NumberEntity):
+    _control = True
     _attr_translation_key = "charge_amps"
     _attr_native_min_value = 0
     _attr_native_step = 1

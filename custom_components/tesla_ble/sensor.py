@@ -129,11 +129,21 @@ def _steering_heat_mode(manager: TeslaBLEManager) -> str | None:
     return None if enabled is None else "On" if enabled else "Off"
 
 
+def _last_update_attributes(manager: TeslaBLEManager) -> dict[str, Any] | None:
+    """Observation time per data group (charge, climate, drive, ...)."""
+    return {
+        state.removesuffix("_state"): observed_at.isoformat()
+        for state, observed_at in sorted(manager.state_observed_at.items())
+    } or None
+
+
 @dataclass(frozen=True, kw_only=True)
 class TeslaSensorDescription(SensorEntityDescription):
     value_fn: Callable[[TeslaBLEManager], Any]
     attrs_fn: Callable[[TeslaBLEManager], dict[str, Any] | None] | None = None
     state: str | None = "charge_state"
+    # "persistent", "recent" or "live": see TeslaBLEEntity._freshness
+    freshness: str = "persistent"
     supported_by: tuple[str, ...] = ()
 
 
@@ -149,6 +159,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="steering_wheel_heat_mode",
+        freshness="recent",
         icon="mdi:steering",
         state="climate_state",
         value_fn=_steering_heat_mode,
@@ -196,12 +207,14 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="minutes_to_full_charge",
+        freshness="recent",
         icon="mdi:battery-clock-outline",
         value_fn=_time_charge_complete,
         device_class=SensorDeviceClass.TIMESTAMP,
     ),
     TeslaSensorDescription(
         key="charger_power",
+        freshness="recent",
         icon="mdi:flash",
         value_fn=_charger_power,
         attrs_fn=_charger_power_attributes,
@@ -213,6 +226,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="charger_voltage",
+        freshness="recent",
         icon="mdi:sine-wave",
         value_fn=lambda m: m.charge_state.get("charger_voltage"),
         device_class=SensorDeviceClass.VOLTAGE,
@@ -221,6 +235,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="charger_actual_current",
+        freshness="recent",
         icon="mdi:current-ac",
         value_fn=lambda m: m.charge_state.get("charger_actual_current"),
         device_class=SensorDeviceClass.CURRENT,
@@ -259,6 +274,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="charging_rate",
+        freshness="recent",
         icon="mdi:speedometer",
         value_fn=lambda m: m.charge_state.get("charge_rate_mph"),
         device_class=SensorDeviceClass.SPEED,
@@ -276,6 +292,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="outside_temp",
+        freshness="recent",
         icon="mdi:thermometer",
         state="climate_state",
         value_fn=lambda m: m.climate_state.get("outside_temp_celsius"),
@@ -285,6 +302,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="inside_temp",
+        freshness="recent",
         icon="mdi:thermometer",
         state="climate_state",
         value_fn=lambda m: m.climate_state.get("inside_temp_celsius"),
@@ -334,6 +352,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="charging_state",
+        freshness="recent",
         icon="mdi:ev-station",
         value_fn=lambda m: m.charge_state.get("charging_state"),
         device_class=SensorDeviceClass.ENUM,
@@ -341,6 +360,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="shift_state",
+        freshness="recent",
         icon="mdi:car-shift-pattern",
         state="drive_state",
         value_fn=lambda m: m.drive_state.get("shift_state"),
@@ -350,6 +370,7 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
     ),
     TeslaSensorDescription(
         key="iec61851_state",
+        freshness="recent",
         icon="mdi:ev-station",
         value_fn=_iec61851_state,
         device_class=SensorDeviceClass.ENUM,
@@ -361,6 +382,14 @@ SENSOR_DESCRIPTIONS: tuple[TeslaSensorDescription, ...] = (
         value_fn=lambda m: m.charge_state.get("charge_limit_reason"),
         device_class=SensorDeviceClass.ENUM,
         options=CHARGE_LIMIT_REASON_OPTIONS,
+    ),
+    TeslaSensorDescription(
+        key="last_update",
+        icon="mdi:update",
+        state=None,
+        value_fn=lambda m: m.last_update,
+        attrs_fn=_last_update_attributes,
+        device_class=SensorDeviceClass.TIMESTAMP,
     ),
     TeslaSensorDescription(
         key="last_command",
@@ -440,6 +469,13 @@ class TeslaSensor(TeslaBLEEntity, SensorEntity):
             "vehicle_max_current",
             "reported_power_w",
             "raw_state",
+            "charge",
+            "climate",
+            "closures",
+            "drive",
+            "tire_pressure",
+            "vehicle_status",
+            "software_update",
         }
     )
 
@@ -447,6 +483,7 @@ class TeslaSensor(TeslaBLEEntity, SensorEntity):
         super().__init__(manager, f"sensor_{description.key}", description.state)
         self.entity_description = description
         self._attr_translation_key = description.key
+        self._freshness = description.freshness
 
     @property
     def native_value(self) -> Any:

@@ -54,6 +54,7 @@ async def async_setup_entry(
 
 
 class TeslaClimate(TeslaBLEEntity, ClimateEntity):
+    _control = True
     _attr_translation_key = "climate"
     _attr_icon = "mdi:air-conditioner"
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT_COOL]

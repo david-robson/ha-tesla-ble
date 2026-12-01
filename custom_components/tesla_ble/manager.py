@@ -10,7 +10,7 @@ import math
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.components import persistent_notification
@@ -74,6 +74,10 @@ RSSI_MAX_AGE_SECONDS = 300
 ARRIVAL_ABSENCE_SECONDS = 300
 PROBE_WINDOW_SECONDS = 180
 REFRESH_COOLDOWN_SECONDS = 660
+
+# Fast-changing readings (power, temperatures, charging state) are hidden this
+# long after they were observed; slow ones stay visible with their last value.
+RECENT_MAX_AGE = timedelta(minutes=15)
 
 # Infotainment data arrives on the current poll cadence; the vehicle status
 # arrives from VCSEC, and update state only refreshes on demand.
@@ -470,6 +474,30 @@ class TeslaBLEManager:
             return bool(self.vehicle_status.get("asleep", False)) or state in self.state_observed_at
         # Firmware offers actions, so it still needs a current observation.
         return self.state_fresh(state) or bool(self.vehicle_status.get("asleep", False))
+
+    def reading_available(self, state: str, max_age: timedelta | None = None) -> bool:
+        """Whether a data entity can show its last reading.
+
+        Readings survive Bluetooth dropouts and restarts (they are persisted with
+        their observation time); max_age hides fast-changing ones once outdated.
+        """
+        if self._stopped or self._key_rejected:
+            return False
+        observed_at = self.state_observed_at.get(state)
+        if observed_at is None:
+            return self.state_available(state)
+        return max_age is None or dt_util.utcnow() - observed_at <= max_age
+
+    def control_available(self, state: str) -> bool:
+        """Whether a control can be used: the car is in range and the value is known."""
+        if self._stopped or self._key_rejected or not self.reachable:
+            return False
+        return state in self.state_observed_at or self.state_available(state)
+
+    @property
+    def last_update(self) -> datetime | None:
+        """Time of the newest reading of any kind."""
+        return max(self.state_observed_at.values(), default=None)
 
     def _received_state(self, state: str) -> None:
         self._state_received_at[state] = time.monotonic()

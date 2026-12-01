@@ -232,6 +232,9 @@
       "last_command": {
         "name": "Last command"
       },
+      "last_update": {
+        "name": "Last update"
+      },
       "ble_signal": {
         "name": "BLE signal"
       },

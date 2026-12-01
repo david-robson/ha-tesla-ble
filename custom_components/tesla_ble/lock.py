@@ -22,6 +22,7 @@ async def async_setup_entry(
 
 
 class TeslaDoorsLock(TeslaBLEEntity, LockEntity):
+    _control = True
     _attr_translation_key = "doors"
 
     def __init__(self, manager: TeslaBLEManager) -> None:
@@ -44,6 +45,8 @@ LATCH_ENGAGED = 3
 
 class TeslaChargePortLatchLock(TeslaBLEEntity, LockEntity):
     """Charge port cable latch: locked = engaged (cable secured)."""
+
+    _control = True
 
     _attr_translation_key = "charge_port_latch"
 
