@@ -494,10 +494,18 @@ class TeslaBLEManager:
             return False
         return state in self.state_observed_at or self.state_available(state)
 
+    def data_observed_at(self) -> dict[str, datetime]:
+        """Observation time per data group, without the VCSEC presence poll.
+
+        vehicle_status is polled every minute while the car is in range; counting it
+        would rewrite the Last update sensor (and its recorder row) every minute.
+        """
+        return {k: v for k, v in self.state_observed_at.items() if k != "vehicle_status"}
+
     @property
     def last_update(self) -> datetime | None:
-        """Time of the newest reading of any kind."""
-        return max(self.state_observed_at.values(), default=None)
+        """Time of the newest vehicle data reading (charge, climate, drive, ...)."""
+        return max(self.data_observed_at().values(), default=None)
 
     def _received_state(self, state: str) -> None:
         self._state_received_at[state] = time.monotonic()

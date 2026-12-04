@@ -133,7 +133,7 @@ def _last_update_attributes(manager: TeslaBLEManager) -> dict[str, Any] | None:
     """Observation time per data group (charge, climate, drive, ...)."""
     return {
         state.removesuffix("_state"): observed_at.isoformat()
-        for state, observed_at in sorted(manager.state_observed_at.items())
+        for state, observed_at in sorted(manager.data_observed_at().items())
     } or None
 
 

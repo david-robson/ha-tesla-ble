@@ -1932,7 +1932,9 @@ async def test_readings_outlive_the_link_by_freshness_tier(hass, sim, monkeypatc
     # Last update: the newest reading, with each group's time as attributes.
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{VIN}_sensor_last_update")
     state = hass.states.get(entity_id)
-    assert dt_util.parse_datetime(state.state) == max(manager.state_observed_at.values()).replace(microsecond=0)
+    data_times = [v for k, v in manager.state_observed_at.items() if k != "vehicle_status"]
+    assert dt_util.parse_datetime(state.state) == max(data_times).replace(microsecond=0)
+    assert "vehicle_status" not in state.attributes  # the minute presence poll doesn't count
     assert state.attributes["charge"] == old.isoformat()
     assert state.attributes["climate"] == recent.isoformat()
 
